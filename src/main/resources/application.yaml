@@ -34,6 +34,7 @@ management:
 
 remory:
   google:
+    android-client-ids: "${GOOGLE_ANDROID_CLIENT_IDS:}"
     client-id: "${GOOGLE_CLIENT_ID:1002967457797-e9uivon2inag80u3ci1plk1mieq5lm5a.apps.googleusercontent.com}"
   password-reset:
     enabled: "${PASSWORD_RESET_ENABLED:false}"

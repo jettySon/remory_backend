@@ -9,6 +9,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,6 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class GoogleAuthDatabaseTest {
 
     private static final String CLIENT = "database-test.apps.googleusercontent.com";
+    private static final String ANDROID_CLIENT = "database-android-test.apps.googleusercontent.com";
     private static final KeyPair KEY = keyPair();
 
     @Autowired MockMvc mvc;
@@ -66,16 +68,19 @@ class GoogleAuthDatabaseTest {
         @Primary
         GoogleIdentityVerifier trustedGoogle() {
             return new GoogleIdentityVerifier(
-                    NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY.getPublic()).build(), CLIENT);
+                    NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY.getPublic()).build(), CLIENT, Set.of(ANDROID_CLIENT));
         }
     }
 
     @Test
-    void googleSignupImportsHistoryAndPublicDeletionCascades() throws Exception {
+    void androidGoogleSignupImportsHistoryAndPublicDeletionCascades() throws Exception {
         String subject = UUID.randomUUID().toString();
         String email = subject + "@example.com";
         Challenge login = challenge("login");
-        Map<String, Object> proof = proof(login, subject, email);
+        var unknownApp = proof(login, subject, email, "unregistered.apps.googleusercontent.com");
+        mvc.perform(body(post("/api/v1/auth/google").cookie(login.cookie()), unknownApp))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("GOOGLE_CLIENT_MISMATCH"));
+        Map<String, Object> proof = proof(login, subject, email, ANDROID_CLIENT);
         AccountService.Session session = login(proof, login.cookie());
         assertThat(session.account().hasPassword()).isFalse();
         assertThat(session.account().googleLinked()).isTrue();
@@ -160,8 +165,12 @@ class GoogleAuthDatabaseTest {
     }
 
     private Map<String, Object> proof(Challenge challenge, String subject, String email) throws Exception {
+        return proof(challenge, subject, email, CLIENT);
+    }
+
+    private Map<String, Object> proof(Challenge challenge, String subject, String email, String presenter) throws Exception {
         var claims = new JWTClaimsSet.Builder().issuer("https://accounts.google.com")
-                .audience(CLIENT).subject(subject).claim("email", email).claim("email_verified", true)
+                .audience(CLIENT).subject(subject).claim("azp", presenter).claim("email", email).claim("email_verified", true)
                 .claim("nonce", challenge.nonce()).issueTime(Date.from(Instant.now()))
                 .expirationTime(Date.from(Instant.now().plusSeconds(600))).build();
         var token = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);

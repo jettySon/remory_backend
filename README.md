@@ -44,6 +44,8 @@ MySQL은 `127.0.0.1:3307`, API는 `127.0.0.1:8080`을 사용합니다. 별도 �
 
 Google Auth Platform에서 웹 애플리케이션 클라이언트를 생성하고 승인된 JavaScript 원본에 `http://localhost`와 `http://localhost:5173`을 등록합니다. 배포 시에는 서비스의 HTTPS 원본도 등록하세요. `GOOGLE_CLIENT_ID`로 인증 대상을 설정하며, 기본값은 이 프로젝트에 등록한 웹 클라이언트입니다.
 
+Android OAuth 클라이언트 ID는 `GOOGLE_ANDROID_CLIENT_IDS`에 쉼표로 구분해 등록합니다. 앱은 계속 웹 클라이언트 ID를 사용해 ID 토큰을 요청합니다. 토큰의 대상은 이 웹 클라이언트로 확인하고, 토큰에 별도 발급 요청 클라이언트(`azp`)가 있으면 설정에 등록된 Android 클라이언트인지 확인합니다.
+
 서버는 Google 공개키로 서명을 검증하고 발급자, 클라이언트 ID, 만료 시각, 검증된 이메일과 nonce를 확인합니다. Google의 `sub`를 `account_identities`에 저장해 같은 사용자를 식별합니다. 로그인과 탈퇴는 각각 5분짜리 일회용 nonce를 사용하며 HttpOnly 쿠키로 해당 브라우저에 연결합니다. 실패한 비밀번호 확인은 트랜잭션을 되돌려 같은 인증 요청에서 다시 확인할 수 있습니다.
 
 기존 이메일 계정은 비밀번호를 확인한 뒤 연결합니다. Google 전용 계정은 비밀번호 없이 생성하며, 탈퇴할 때 Google로 다시 본인 확인을 진행합니다. HTTPS 프록시 뒤에 배포할 때는 전달 헤더 처리(`SERVER_FORWARD_HEADERS_STRATEGY`)를 배포 구성에 맞게 설정해 쿠키에 Secure 속성이 적용되도록 하세요.

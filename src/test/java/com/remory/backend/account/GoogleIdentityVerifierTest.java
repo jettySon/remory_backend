@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Map;
+import java.util.Set;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GoogleIdentityVerifierTest {
 
     private static final String CLIENT = "remory-test.apps.googleusercontent.com";
+    private static final String ANDROID_CLIENT = "remory-android.apps.googleusercontent.com";
     private static final String NONCE = "n".repeat(43);
     private static KeyPair trusted;
     private static KeyPair other;
@@ -37,7 +39,7 @@ class GoogleIdentityVerifierTest {
         trusted = generator.generateKeyPair();
         other = generator.generateKeyPair();
         verifier = new GoogleIdentityVerifier(
-                NimbusJwtDecoder.withPublicKey((RSAPublicKey) trusted.getPublic()).build(), CLIENT);
+                NimbusJwtDecoder.withPublicKey((RSAPublicKey) trusted.getPublic()).build(), CLIENT, Set.of(ANDROID_CLIENT));
     }
 
     private String token(Map<String, Object> overrides, KeyPair signingKey) throws Exception {
@@ -56,6 +58,14 @@ class GoogleIdentityVerifierTest {
         var identity = verifier.verify(token(Map.of(), trusted), NONCE);
         assertThat(identity.subject()).isEqualTo("google-user-123");
         assertThat(identity.email()).isEqualTo("person@example.com");
+    }
+
+    @Test
+    void acceptsRegisteredAndroidPresenterForTheWebAudience() throws Exception {
+        var identity = verifier.verify(token(Map.of("azp", ANDROID_CLIENT), trusted), NONCE);
+        assertThat(identity.subject()).isEqualTo("google-user-123");
+        assertInvalid(token(Map.of("azp", ANDROID_CLIENT, "aud", ANDROID_CLIENT), trusted), NONCE);
+        assertInvalid(token(Map.of("azp", ANDROID_CLIENT), other), NONCE);
     }
 
     @Test
@@ -90,7 +100,12 @@ class GoogleIdentityVerifierTest {
 
     @Test
     void rejectsWrongAuthorizedPartyAndMalformedCredential() throws Exception {
-        assertInvalid(token(Map.of("azp", "other-client"), trusted), NONCE);
+        String unknownPresenter = token(Map.of("azp", "other-client"), trusted);
+        assertThatThrownBy(() -> verifier.verify(unknownPresenter, NONCE))
+                .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
+                    assertThat(error.getStatusCode().value()).isEqualTo(401);
+                    assertThat(error.getBody().getProperties()).containsEntry("code", "GOOGLE_CLIENT_MISMATCH");
+                });
         assertInvalid("this-is-not-a-jwt", NONCE);
     }
 
