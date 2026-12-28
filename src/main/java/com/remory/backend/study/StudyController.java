@@ -106,6 +106,14 @@ public class StudyController {
         return noStore(study.recordReview(accounts.authenticate(token).id(), request));
     }
 
+    @DeleteMapping("/cards/{cardId}/reviews/{reviewId}")
+    ResponseEntity<StudyService.UndoResult> undoReview(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            @PathVariable @Size(max = 128) String cardId,
+            @PathVariable @Size(max = 128) String reviewId) {
+        return noStore(study.undoReview(accounts.authenticate(token).id(), cardId, reviewId));
+    }
+
     @PostMapping("/import")
     ResponseEntity<Void> importGuest(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,

@@ -298,6 +298,39 @@ class StudyDeckDatabaseTest {
         return new User(id, "Bearer " + session.get("accessToken").asText());
     }
 
+    @Test
+    void undoRestoresEachModeAndIsSafeToRetry() throws Exception {
+        User user = signup();
+        seed(user, "deck", "item");
+        for (String mode : List.of("scheduled", "free", "focus")) {
+            var before = library(user);
+            var beforeLogs = logs(user);
+            var draft = Map.of("id", mode, "cardId", "item", "rating", "easy", "mode", mode);
+            call(post("/api/v1/study/reviews"), user, draft, 200);
+            String path = "/api/v1/study/cards/item/reviews/" + mode;
+            var undo = call(delete(path), user, null, 200);
+            assertThat(call(delete(path), user, null, 200)).isEqualTo(undo);
+            assertThat(undo.path("latest").path("id").asText()).isEqualTo("review-item");
+            call(post("/api/v1/study/reviews"), user, draft, 409);
+            assertThat(library(user)).isEqualTo(before);
+            assertThat(logs(user)).isEqualTo(beforeLogs);
+        }
+    }
+
+    @Test
+    void undoIsBoundToOwnerAndLatestRatingAndExpires() throws Exception {
+        var user = signup();
+        seed(user, "deck", "first");
+        String path = "/api/v1/study/cards/first/reviews/review-first";
+        call(delete(path), signup(), null, 404);
+        seed(user, "other", "second");
+        call(delete(path), user, null, 409);
+        jdbc.sql("UPDATE review_undo SET expires_at = '2001-01-01' WHERE account_id = :id")
+                .param("id", user.id()).update();
+        call(delete("/api/v1/study/cards/second/reviews/review-second"), user, null, 409);
+        assertThat(logs(user)).hasSize(2);
+    }
+
     private void seed(User user, String deckId, String cardId) throws Exception {
         call(post("/api/v1/study/decks"), user,
                 Map.of("id", deckId, "title", deckId, "subtitle", "", "theme", "blue", "icon", "book"), 200);

@@ -144,6 +144,12 @@ public class StudyService {
             }
             return new RecordedReview(progress, existing);
         }
+        // Only a newly inserted rating replaces the last checkpoint, never a replay.
+        var previous = repository.checkpoint(accountId, false);
+        if (previous.filter(item -> item.undone() && item.reviewId().equals(review.id())).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 취소한 평가예요.");
+        }
+        repository.saveCheckpoint(accountId, review, progress);
         // 자유·집중 복습은 통계용 평가 기록을 남기고, 정규 복습에서만 다음 일정을 계산한다.
         if ("scheduled".equals(request.mode())) {
             var history = repository.findRecentScheduledReviews(accountId, review.cardId(), review.date(),
@@ -154,6 +160,28 @@ public class StudyService {
         }
         return new RecordedReview(progress, review);
     }
+
+    @Transactional
+    public UndoResult undoReview(String accountId, String cardId, String reviewId) {
+        var current = repository.findProgress(accountId, cardId, true)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "카드를 찾지 못했어요."));
+        var checkpoint = repository.checkpoint(accountId, true)
+                .filter(item -> item.reviewId().equals(reviewId) && item.previous().id().equals(cardId))
+                .filter(item -> item.expiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "마지막 평가만 취소할 수 있어요."));
+        var latest = repository.latestForCard(accountId, cardId);
+        if (checkpoint.undone()) return new UndoResult(current, latest.orElse(null));
+        if (latest.isEmpty() || !reviewId.equals(latest.get().id())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "더 최근의 평가가 있어요.");
+        }
+        repository.removeLastReview(accountId, checkpoint);
+        if ("scheduled".equals(latest.get().mode())) {
+            repository.updateSchedule(accountId, checkpoint.previous());
+        }
+        return new UndoResult(checkpoint.previous(), repository.latestForCard(accountId, cardId).orElse(null));
+    }
+
+    public record UndoResult(ReviewProgress progress, StudyData.Review latest) {}
 
     @Transactional
     public void importGuest(String accountId, StudyData guest) {

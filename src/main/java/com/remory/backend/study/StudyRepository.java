@@ -149,6 +149,41 @@ public class StudyRepository {
                 .optional();
     }
 
+    record Checkpoint(String reviewId, ReviewProgress previous, Instant expiresAt, boolean undone) {}
+
+    Optional<Checkpoint> checkpoint(String accountId, boolean lock) {
+        return jdbc.sql("SELECT * FROM review_undo WHERE account_id = :owner" + (lock ? " FOR UPDATE" : ""))
+                .param("owner", accountId)
+                .query((row, index) -> new Checkpoint(row.getString("review_id"),
+                        new ReviewProgress(row.getString("card_id"), instant(row, "previous_due_at"),
+                                row.getInt("previous_repetitions")),
+                        instant(row, "expires_at"), row.getBoolean("undone")))
+                .optional();
+    }
+
+    void saveCheckpoint(String accountId, StudyData.Review review, ReviewProgress before) {
+        database.update("""
+                INSERT INTO review_undo (account_id, card_id, review_id, previous_due_at, previous_repetitions, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?) AS fresh
+                ON DUPLICATE KEY UPDATE card_id = fresh.card_id, review_id = fresh.review_id,
+                  previous_due_at = fresh.previous_due_at, previous_repetitions = fresh.previous_repetitions,
+                  expires_at = fresh.expires_at, undone = FALSE
+                """, accountId, before.id(), review.id(), utc(before.dueAt()), before.repetitions(),
+                utc(review.date().plusSeconds(60)));
+    }
+
+    void removeLastReview(String accountId, Checkpoint checkpoint) {
+        database.update("DELETE FROM review_logs WHERE account_id = ? AND card_id = ? AND id = ?",
+                accountId, checkpoint.previous().id(), checkpoint.reviewId());
+        database.update("UPDATE review_undo SET undone = TRUE WHERE account_id = ?", accountId);
+    }
+
+    Optional<StudyData.Review> latestForCard(String accountId, String cardId) {
+        return jdbc.sql("SELECT " + REVIEW_FIELDS + " FROM review_logs WHERE account_id = :owner"
+                        + " AND card_id = :card ORDER BY reviewed_at DESC, id DESC LIMIT 1 FOR UPDATE")
+                .param("owner", accountId).param("card", cardId).query(this::review).optional();
+    }
+
     void insertReview(String accountId, StudyData.Review review) {
         database.update(INSERT_REVIEW, reviewValues(accountId, review));
     }
