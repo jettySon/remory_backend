@@ -87,6 +87,7 @@ REMORY_TEST_JDBC_URL='jdbc:mysql://127.0.0.1:13318/remory_google_test?sslMode=DI
 | POST | `/api/v1/study/decks/{deckId}/cards` | 해당 덱에 카드 한 장 또는 여러 장 추가 |
 | PATCH | `/api/v1/study/cards/{cardId}` | 카드 내용 수정. 복습 기록과 다음 복습일 보존 |
 | DELETE | `/api/v1/study/cards/{cardId}` | 카드와 해당 카드의 복습 기록 삭제 |
+| GET | `/api/v1/study/cards/{cardId}/intervals` | 현재 계정 카드의 정규 평가별 예상 간격을 초 단위로 반환합니다. 복습 기록과 일정은 변경하지 않습니다. |
 | POST | `/api/v1/study/reviews` | 복습 한 번 저장 및 다음 복습 일정 반환 |
 | POST | `/api/v1/study/import` | 비회원의 덱·카드·복습 기록 이관 |
 | GET | `/api/v1/study/activity` | 지정 기간의 일별 평가 건수 |

@@ -2,7 +2,9 @@ package com.remory.backend.study;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import com.remory.backend.study.StudyData.ReviewProgress;
@@ -106,10 +108,26 @@ public class StudyService {
         repository.deleteCard(accountId, cardId);
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Long> reviewIntervals(String accountId, String cardId) {
+        if (repository.findProgress(accountId, cardId, false).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "복습할 카드를 찾지 못했어요.");
+        }
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var history = repository.findRecentScheduledReviews(accountId, cardId, now, null,
+                ReviewScheduler.HISTORY_LIMIT).reversed();
+        var seconds = new LinkedHashMap<String, Long>();
+        for (var rating : List.of("again", "hard", "good", "easy")) {
+            var preview = new StudyData.Review("preview", cardId, rating, now, "scheduled", null);
+            seconds.put(rating, now.until(ReviewScheduler.nextDueAt(history, preview), ChronoUnit.SECONDS));
+        }
+        return seconds;
+    }
+
     @Transactional
     public RecordedReview recordReview(String accountId, StudyData.NewReview request) {
         // 같은 카드의 복습은 순서대로 처리해, 동시에 평가해도 앞선 기록을 다음 일정에 반영한다.
-        var progress = repository.findProgressForUpdate(accountId, request.cardId())
+        var progress = repository.findProgress(accountId, request.cardId(), true)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "복습할 카드를 찾지 못했어요."));
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var review = new StudyData.Review(request.id(), request.cardId(), request.rating(), now, request.mode(),
@@ -128,7 +146,8 @@ public class StudyService {
         }
         // 자유·집중 복습은 통계용 평가 기록을 남기고, 정규 복습에서만 다음 일정을 계산한다.
         if ("scheduled".equals(request.mode())) {
-            var history = repository.findRecentScheduledReviews(accountId, review, ReviewScheduler.HISTORY_LIMIT);
+            var history = repository.findRecentScheduledReviews(accountId, review.cardId(), review.date(),
+                    review.id(), ReviewScheduler.HISTORY_LIMIT);
             progress = new ReviewProgress(progress.id(), ReviewScheduler.nextDueAt(history.reversed(), review),
                     progress.repetitions() + 1);
             repository.updateSchedule(accountId, progress);

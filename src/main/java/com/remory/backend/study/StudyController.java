@@ -92,6 +92,13 @@ public class StudyController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+    @GetMapping("/cards/{cardId}/intervals")
+    ResponseEntity<Map<String, Long>> intervals(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            @PathVariable @Size(max = 128) String cardId) {
+        return noStore(study.reviewIntervals(accounts.authenticate(token).id(), cardId));
+    }
+
     @PostMapping("/reviews")
     ResponseEntity<StudyService.RecordedReview> recordReview(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,

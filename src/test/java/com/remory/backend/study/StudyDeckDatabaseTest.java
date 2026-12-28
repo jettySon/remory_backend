@@ -267,6 +267,27 @@ class StudyDeckDatabaseTest {
         assertThat(cards.get(2).path("explanation").asText()).isEqualTo("Guest explanation.");
     }
 
+    @Test
+    void intervalPreviewUsesOnlyOwnedScheduledHistoryAndLeavesLibraryUntouched() throws Exception {
+        User user = signup();
+        seed(user, "deck", "card");
+        var before = library(user);
+        var entries = logs(user);
+        String path = "/api/v1/study/cards/card/intervals";
+        call(get(path), signup(), null, 404);
+        var preview = call(get(path), user, null, 200);
+        assertThat(preview.size()).isEqualTo(4);
+        assertThat(preview.get("good").asLong()).isGreaterThan(259200L);
+        assertThat(library(user)).isEqualTo(before);
+        assertThat(logs(user)).isEqualTo(entries);
+        var result = call(post("/api/v1/study/reviews"), user,
+                Map.of("id", "next", "cardId", "card", "rating", "good", "mode", "scheduled"), 200);
+        long actual = java.time.Duration.between(
+                java.time.Instant.parse(result.path("review").path("date").asText()),
+                java.time.Instant.parse(result.path("progress").path("dueAt").asText())).getSeconds();
+        assertThat(actual).isCloseTo(preview.get("good").asLong(), within(3L));
+    }
+
     private User signup() throws Exception {
         var result = mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(Map.of("email", UUID.randomUUID() + "@example.com", "password", "test-password"))))

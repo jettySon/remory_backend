@@ -140,9 +140,9 @@ public class StudyRepository {
         database.update("DELETE FROM cards WHERE account_id = ? AND id = ?", accountId, cardId);
     }
 
-    Optional<ReviewProgress> findProgressForUpdate(String accountId, String cardId) {
+    Optional<ReviewProgress> findProgress(String accountId, String cardId, boolean lock) {
         return jdbc.sql("SELECT id, due_at, repetitions FROM cards"
-                        + " WHERE account_id = :accountId AND id = :cardId FOR UPDATE")
+                        + " WHERE account_id = :accountId AND id = :cardId" + (lock ? " FOR UPDATE" : ""))
                 .param("accountId", accountId)
                 .param("cardId", cardId)
                 .query((row, index) -> new ReviewProgress(row.getString("id"), instant(row, "due_at"), row.getInt("repetitions")))
@@ -162,20 +162,21 @@ public class StudyRepository {
                 .single();
     }
 
-    List<StudyData.Review> findRecentScheduledReviews(String accountId, StudyData.Review review, int limit) {
+    List<StudyData.Review> findRecentScheduledReviews(String accountId, String cardId, Instant at,
+                                                     String excludeId, int limit) {
         // 복습 모드 도입 전 기록(NULL)도 정규 복습이다. 이미 저장한 이번 평가는 이력에서 제외한다.
         return jdbc.sql("""
                 SELECT %s FROM review_logs
                 WHERE account_id = :accountId AND card_id = :cardId
                   AND (mode = 'scheduled' OR mode IS NULL)
-                  AND reviewed_at <= :reviewedAt AND id <> :reviewId
+                  AND reviewed_at <= :reviewedAt AND (:reviewId IS NULL OR id <> :reviewId)
                 ORDER BY reviewed_at DESC, id DESC
                 LIMIT :limit
                 """.formatted(REVIEW_FIELDS))
                 .param("accountId", accountId)
-                .param("cardId", review.cardId())
-                .param("reviewedAt", utc(review.date()))
-                .param("reviewId", review.id())
+                .param("cardId", cardId)
+                .param("reviewedAt", utc(at))
+                .param("reviewId", excludeId)
                 .param("limit", limit)
                 .query(this::review)
                 .list();
