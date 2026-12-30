@@ -2,6 +2,8 @@
 
 리모리의 API 개발 프로젝트입니다. Java 21, Spring Boot 3.5, Spring JDBC, Maven Wrapper, MySQL 8.4 LTS를 사용합니다. 로컬에서는 MySQL을 Docker Compose로 실행하고, Spring Boot는 IDE나 터미널에서 실행합니다.
 
+복습 API의 설계 배경은 [기억 정도와 경과 시간으로 다음 복습일 계산하기](https://jettyson.github.io/posts/remory-schedule/)에서, 비회원 기록을 계정으로 옮길 때의 동시성 처리는 [로그인 도중 다른 탭에서 학습한 카드 처리하기](https://jettyson.github.io/posts/remory-guest/)에서 다룹니다.
+
 ## 로컬 실행
 
 Java 21과 Docker Compose가 필요합니다. Docker Desktop을 실행한 뒤 이 폴더에서 아래 명령을 실행하세요.
